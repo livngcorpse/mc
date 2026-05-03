@@ -1,0 +1,121 @@
+Phase 1: Project Setup & Core Electron Architecture
+
+Initialize Vite + React + TypeScript + Electron project
+Set up proper Electron structure (main, preload, renderer)
+Configure package.json with all necessary scripts and dependencies
+Set up Tailwind CSS + basic project styling/theme
+Implement electron-store for persistent data
+Basic IPC communication setup (main ↔ renderer)
+App window management, tray (optional), and graceful shutdown skeleton
+Folder structure finalization
+
+Deliverable: Fully runnable empty Electron app with dev tools and hot reload.
+
+Phase 2: Onboarding Wizard (Create Team + Join Team)
+
+Multi-step onboarding UI (React components + state management)
+Create Team Flow:
+Server folder selection + validation (must have .jar and world/ folder)
+Username setup
+Firebase config input/guided setup
+rclone remote configuration (Google Drive or similar)
+rclone connection test + dry run
+playit.gg setup instructions
+Generate Invite Code
+
+Join Team Flow:
+Invite code entry
+Username setup
+Local folder selection
+Fetch team config from Firebase via invite
+
+Save all settings locally using electron-store
+
+Deliverable: Complete onboarding with navigation, validation, and success state.
+
+Phase 3: Firebase Integration & Invite System
+
+Firebase Realtime Database setup (config handling)
+Team data structure (/teams/{teamId})
+Invite system (/invites/{inviteCode})
+Realtime listeners for team status
+Heartbeat mechanism (every 25s)
+Ghost host detection (2-minute timeout)
+Unclean shutdown cleanup on app launch
+
+Deliverable: Firebase service module with all CRUD + realtime capabilities.
+
+Phase 4: rclone Sync System
+
+rclone configuration management
+filters.txt generation (world/, plugins/, config/, etc.)
+Sync functions: Download Latest, Upload Changes
+Local backup creation before major operations
+.mc-host-meta.json management
+Sync status detection (Up to date / Outdated / Needs Download)
+Progress indication and error handling
+
+Deliverable: Robust sync service with safety mechanisms.
+
+Phase 5: Server Management (Minecraft + playit.gg)
+
+Child process management for Minecraft server (java -jar)
+playit.gg agent spawning and management
+Parse playit output to extract public address
+Start/Stop server logic with proper sequencing
+Port 25565 conflict detection
+Graceful shutdown (stop command → kill processes)
+Retry tunnel functionality
+Live logs streaming (Minecraft + playit)
+
+Deliverable: Server controller service + log parser.
+
+Phase 6: Main Application UI & Dashboard
+
+Main screen layout:
+Big status card (“Online — Hosted by X” / “Offline — Ready to host”)
+Public address display
+File sync status
+Large action buttons (Start Server, Stop Server, Upload, Download)
+Live logs panel
+
+Conditional button states (disabled when another user is hosting, files outdated, etc.)
+Settings page
+Toast notification system
+
+Deliverable: Fully functional main UI connected to backend services.
+
+Phase 7: Coordination Logic & Safety
+
+Pre-start checks:
+Firebase host status
+Local vs remote version comparison
+Force download if outdated
+Port availability
+
+Host claiming / prevention logic
+Last upload time synchronization
+Version notes / changelog (simple)
+Local metadata sync with Firebase
+
+Deliverable: All safety and coordination rules enforced.
+
+Phase 8: Polish, Error Handling & Edge Cases
+
+Comprehensive error handling + user-friendly messages
+Loading states and disabled states
+Local backup/restore utilities
+App quit handler (stop server + update Firebase)
+Logging system (file + UI)
+Performance optimizations (e.g., heavy operations in main process)
+Keyboard shortcuts (optional)
+Dark mode / responsive layout
+
+
+Phase 9: Testing, Documentation & Packaging ✅
+
+Setup instructions for creator and joiners
+README with full setup guide
+Build configuration (electron-builder)
+Code cleanup and comments
+Final testing of all flows

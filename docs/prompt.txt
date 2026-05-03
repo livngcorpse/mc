@@ -1,0 +1,135 @@
+You are a senior full-stack developer and Electron expert.
+Build a clean, practical, desktop application for a small group of friends (3–8 people) to share one existing local Minecraft server without port forwarding.
+Core Concept
+The app allows only one person to host at a time. When the host stops the server, they manually upload changes. Others can download the latest version before starting to host.
+NOT a full hosting platform. Users already have their own Minecraft server folder (Paper/Spigot/etc.).
+Key Requirements
+1. Onboarding Flow (Important)
+On first launch, show:
+
+“Create Team” or “Join Team”
+
+Create Team (only the main setup person does this):
+
+Step 1: Select existing Minecraft server folder + validation (must contain .jar file and world/ folder)
+Step 2: Set your username (e.g. “Mikey”)
+Step 3: Firebase setup (paste config or guided)
+Step 4: Configure rclone remote (e.g. Google Drive folder for the team)
+Step 5: Test rclone connection + small dry-run
+Step 6: Playit.gg setup instructions
+After successful setup → Generate and display a short Invite Code (6-8 alphanumeric characters, e.g. MC-7X9K2P)
+
+Join Team (for friends):
+
+Enter Invite Code
+Set their own username
+Choose local folder where server files will be downloaded/synced
+App fetches Firebase config and team settings using the invite code
+
+2. Main Application Flow
+
+Big status display: “Server is Online — Hosted by Mikey” with playit.gg address, or “Offline — Ready to host”
+Show whether local files are Up to date, Outdated, or Needs Download
+Large Start Server button (disabled if someone else is hosting or files are outdated)
+Stop Server button
+Upload Changes button (enabled only after stopping server)
+Download Latest button
+Live logs panel (Minecraft server + playit output)
+
+3. Hosting & Tunneling
+
+Use child_process.spawn to run the Minecraft server (java -jar *.jar)
+Automatically start playit.gg agent as child process
+Parse playit output to extract and display the public address (e.g. xxxx.joinmc.link:25565)
+Graceful shutdown: Send stop command to Minecraft, then kill playit
+Handle playit failure with “Retry Tunnel” button
+
+4. Sync System (rclone-based)
+
+Use rclone for sync to Google Drive (or any rclone-supported storage)
+Create filters.txt with clear rules:
+Include: world/**, plugins/**, config/**, *.properties, server jar
+Exclude: logs/**, cache/**, crash-reports/**, *.log, session.lock, temp files
+
+Upload: rclone sync local/ remote:team-server/ --filter-from filters.txt --backup-dir remote:backups/...
+Download: rclone sync remote:team-server/ local/ --filter-from filters.txt
+Before any major sync, create a local backup of the world/ folder
+After successful upload, update lastUploadTime in Firebase
+
+5. Local Metadata
+
+Create .mc-host-meta.json in the server root:JSON{
+  "lastSyncedAt": timestamp,
+  "lastUploadBy": "username",
+  "localVersion": number
+}
+
+6. Coordination & Safety (Firebase)
+Use Firebase Realtime Database:
+
+Single team structure under /teams/{teamId}
+Data:JSON{
+  "currentHost": "Mikey",
+  "status": "online" | "offline",
+  "address": "xxxx.joinmc.link:25565",
+  "lastHeartbeat": timestamp,
+  "lastUploadTime": timestamp,
+  "lastHost": "Mickey",
+  "versionNote": "..."
+}
+Host sends heartbeat every 25 seconds
+If no heartbeat for 2 minutes → automatically mark as offline (ghost host protection)
+On app launch: Check for unclean shutdown and clean up status if needed
+Before starting server:
+Check Firebase status
+Compare local lastSyncedAt with Firebase lastUploadTime
+Force download if outdated
+Check if port 25565 is already in use
+
+
+7. Invite System
+
+When creator finishes setup, generate invite code
+Store invite data at /invites/{inviteCode} containing teamId and firebaseConfig
+Joiners enter code → fetch config → save locally using electron-store
+
+8. Technical Requirements
+
+Electron + Vite + React + TypeScript + Tailwind CSS
+Use electron-store for local settings (server path, username, firebase config, teamId, rclone remote)
+Proper IPC between main and renderer processes
+Clean, modern UI with clear status cards and big action buttons
+Good error handling and user feedback (toasts)
+Graceful app shutdown: stop server + update Firebase before quitting
+
+9. Safety & Edge Cases
+
+Prevent starting server if another host is active
+Port conflict detection
+Unclean shutdown detection
+Local backups before sync
+rclone with backup-dir to prevent accidental deletion
+playit.gg failure handling with retry
+
+Deliverables
+Provide:
+
+Complete project structure
+package.json with all dependencies
+Full Electron main, preload, and renderer setup
+Onboarding wizard components (Create vs Join flow)
+Server manager (start/stop Minecraft + playit)
+rclone sync manager with filters
+Firebase integration (realtime listener + heartbeat)
+Invite code generation and joining logic
+Settings page
+Clear setup instructions for the creator and joiners
+
+Constraints:
+
+Keep it simple and maintainable for a small friend group
+No complex auth or roles
+Prioritize reliability and clear UX over fancy features
+Make first-time setup as smooth as possible
+
+Now build this application step by step, starting with the project setup and folder structure. (Use common sense and add the things i may have missed but they are important)

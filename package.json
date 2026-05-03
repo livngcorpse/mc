@@ -1,0 +1,71 @@
+{
+    "name": "mc-host-manager",
+    "version": "0.1.0",
+    "description": "Electron app to share a local Minecraft server with team coordination and tunnel-based hosting.",
+    "main": "electron/main.js",
+    "homepage": "https://github.com/yourusername/mc-host-manager",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/yourusername/mc-host-manager.git"
+    },
+    "author": "MC Host Manager Team",
+    "license": "MIT",
+    "keywords": [
+        "minecraft",
+        "electron",
+        "desktop-app",
+        "file-sync",
+        "team-coordination",
+        "gaming"
+    ],
+    "dependencies": {
+        "electron-store": "^8.1.0",
+        "firebase": "^10.12.0",
+        "react": "^18.3.1",
+        "react-dom": "^18.3.1"
+    },
+    "devDependencies": {
+        "@types/node": "^20.18.2",
+        "@types/react": "^18.3.3",
+        "@types/react-dom": "^18.3.0",
+        "@vitejs/plugin-react": "^4.5.2",
+        "autoprefixer": "^10.4.19",
+        "concurrently": "^8.2.2",
+        "electron": "^41.5.0",
+        "electron-builder": "^24.6.0",
+        "eslint": "^8.57.0",
+        "eslint-plugin-react": "^7.34.0",
+        "postcss": "^8.4.39",
+        "tailwindcss": "^3.4.5",
+        "tsx": "^4.21.0",
+        "typescript": "^5.5.4",
+        "vite": "^5.4.0",
+        "wait-on": "^9.0.5"
+    },
+    "build": {
+        "appId": "com.mchostmanager.app",
+        "productName": "MC Host Manager",
+        "directories": {
+            "output": "release"
+        },
+        "files": [
+            "dist/**",
+            "electron/main.js",
+            "electron/preload.js",
+            "node_modules/**"
+        ],
+        "win": {
+            "target": [
+                "nsis",
+                "zip"
+            ],
+            "sign": false
+        },
+        "nsis": {
+            "oneClick": false,
+            "perMachine": false,
+            "allowElevation": true,
+            "allowToChangeInstallationDirectory": true
+        }
+    }
+}
