@@ -1,5 +1,7 @@
 import { exec } from 'child_process'
 import { promisify } from 'util'
+import { mkdir, writeFile } from 'fs/promises'
+import { join } from 'path'
 
 const execAsync = promisify(exec)
 
@@ -11,6 +13,20 @@ export interface RcloneConfig {
   token?: string
   // Add other config fields as needed
 }
+
+const RCLONE_FILTER_RULES = `+ world/**
++ plugins/**
++ config/**
++ *.properties
++ *.jar
+- logs/**
+- cache/**
+- crash-reports/**
+- *.log
+- session.lock
+- *.tmp
+- *.temp
+- *`
 
 export interface SyncOptions {
   remotePath: string // e.g., 'remote:/minecraft-server'
@@ -53,9 +69,24 @@ export class RcloneService {
     }
   }
 
+  private async ensureFilterFile(localPath: string): Promise<string> {
+    await mkdir(localPath, { recursive: true })
+    const filterPath = join(localPath, 'filters.txt')
+    await writeFile(filterPath, RCLONE_FILTER_RULES, 'utf8')
+    return filterPath
+  }
+
+  private buildBackupDir(remotePath: string): string {
+    const remoteName = remotePath.split(':')[0]
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+    return `${remoteName}:backups/backup-${timestamp}`
+  }
+
   async syncToRemote(options: SyncOptions): Promise<string> {
     const { remotePath, localPath, dryRun = false, verbose = false } = options
-    let command = `rclone sync "${localPath}" "${remotePath}"`
+    const filterPath = await this.ensureFilterFile(localPath)
+    const backupDir = this.buildBackupDir(remotePath)
+    let command = `rclone sync "${localPath}" "${remotePath}" --filter-from "${filterPath}" --backup-dir "${backupDir}"`
     if (dryRun) command += ' --dry-run'
     if (verbose) command += ' --verbose'
 
@@ -65,7 +96,8 @@ export class RcloneService {
 
   async syncFromRemote(options: SyncOptions): Promise<string> {
     const { remotePath, localPath, dryRun = false, verbose = false } = options
-    let command = `rclone sync "${remotePath}" "${localPath}"`
+    const filterPath = await this.ensureFilterFile(localPath)
+    let command = `rclone sync "${remotePath}" "${localPath}" --filter-from "${filterPath}"`
     if (dryRun) command += ' --dry-run'
     if (verbose) command += ' --verbose'
 

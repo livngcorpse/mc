@@ -37,5 +37,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   backupCreate: (options: any) => ipcRenderer.invoke('backup-create', options),
   backupRestore: (backupName: string, targetPath: string) => ipcRenderer.invoke('backup-restore', backupName, targetPath),
   backupList: () => ipcRenderer.invoke('backup-list'),
-  backupDelete: (backupName: string) => ipcRenderer.invoke('backup-delete', backupName)
+  backupDelete: (backupName: string) => ipcRenderer.invoke('backup-delete', backupName),
+  checkPortAvailability: (port: number) => ipcRenderer.invoke('check-port-availability', port),
+  metadataRead: (serverFolder: string) => ipcRenderer.invoke('metadata-read', serverFolder),
+  metadataWrite: (serverFolder: string, metadata: any) => ipcRenderer.invoke('metadata-write', serverFolder, metadata)
 })

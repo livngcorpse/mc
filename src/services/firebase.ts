@@ -220,10 +220,10 @@ export class FirebaseService {
   async compareVersions(teamId: string, localVersion: string): Promise<VersionInfo> {
     const metadata = await this.getMetadata(teamId)
     const remoteVersion = metadata?.version || '0.0.0'
-    
+
     // Simple version comparison (assumes semantic versioning)
     const isOutdated = this.isVersionOutdated(localVersion, remoteVersion)
-    
+
     return {
       local: localVersion,
       remote: remoteVersion,
@@ -234,15 +234,15 @@ export class FirebaseService {
   private isVersionOutdated(local: string, remote: string): boolean {
     const localParts = local.split('.').map(Number)
     const remoteParts = remote.split('.').map(Number)
-    
+
     for (let i = 0; i < Math.max(localParts.length, remoteParts.length); i++) {
       const localPart = localParts[i] || 0
       const remotePart = remoteParts[i] || 0
-      
+
       if (localPart < remotePart) return true
       if (localPart > remotePart) return false
     }
-    
+
     return false
   }
 
@@ -278,11 +278,20 @@ export class FirebaseService {
     return true
   }
 
-  async updateLastSync(teamId: string) {
-    await this.updateTeamFields(teamId, {
-      lastUploadTime: Date.now()
-    })
+  async updateTunnelAddress(teamId: string, address: string) {
+    await this.updateTeamFields(teamId, { address })
   }
-}
 
-export const firebaseService = new FirebaseService()
+  async updateVersionAndChangelog(teamId: string, version: string, changelog: string[]) {
+    const metadata = await this.getMetadata(teamId)
+    const updated: TeamMetadata = {
+      ...metadata,
+      version,
+      changelog,
+      lastUpload: new Date().toISOString()
+    }
+    await this.updateMetadata(teamId, updated)
+  }
+
+
+  export const firebaseService = new FirebaseService()

@@ -1,6 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { createServer } from 'net'
 import { join } from 'path'
-import { readdir } from 'fs/promises'
+import { existsSync } from 'fs'
+import { mkdir, readFile, writeFile, readdir } from 'fs/promises'
 import Store from 'electron-store'
 import { RcloneService, type SyncOptions } from '../src/services/rclone'
 import { MinecraftServerService } from '../src/services/minecraftServer'
@@ -8,6 +10,13 @@ import { PlayitService } from '../src/services/playit'
 import { Logger } from '../src/services/logger'
 import { BackupService, type BackupOptions } from '../src/services/backup'
 import { firebaseService } from '../src/services/firebase'
+
+interface LocalMetadata {
+  version: string
+  lastSyncedAt: string
+  lastUploadBy?: string
+  serverProperties?: Record<string, any>
+}
 
 const isDev = process.env.NODE_ENV !== 'production'
 const store = new Store({ name: 'mc-host-manager' })
@@ -17,6 +26,70 @@ const playitService = new PlayitService()
 const logger = new Logger()
 const backupService = new BackupService()
 let mainWindow: BrowserWindow | null = null
+
+async function isPortAvailable(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = createServer()
+    server.once('error', () => {
+      resolve(false)
+    })
+    server.once('listening', () => {
+      server.close(() => resolve(true))
+    })
+    server.listen(port, '127.0.0.1')
+  })
+}
+
+async function readLocalMetadataFile(serverFolder: string): Promise<LocalMetadata> {
+  const metadataPath = join(serverFolder, '.mc-host-meta.json')
+  try {
+    if (!existsSync(metadataPath)) {
+      return {
+        version: '0.0.0',
+        lastSyncedAt: new Date(0).toISOString()
+      }
+    }
+    const content = await readFile(metadataPath, 'utf8')
+    return JSON.parse(content) as LocalMetadata
+  } catch (error) {
+    return {
+      version: '0.0.0',
+      lastSyncedAt: new Date(0).toISOString()
+    }
+  }
+}
+
+async function writeLocalMetadataFile(serverFolder: string, metadata: Partial<LocalMetadata>): Promise<LocalMetadata> {
+  const metadataPath = join(serverFolder, '.mc-host-meta.json')
+  const current = await readLocalMetadataFile(serverFolder)
+  const updated = { ...current, ...metadata }
+  await writeFile(metadataPath, JSON.stringify(updated, null, 2), 'utf8')
+  return updated
+}
+
+async function maybeCleanupOrphanedHost(): Promise<void> {
+  const settings = store.store as { teamId?: string; username?: string; firebaseConfig?: any }
+  if (!settings.teamId || !settings.username || !settings.firebaseConfig) {
+    return
+  }
+
+  try {
+    firebaseService.initialize(settings.firebaseConfig)
+    await firebaseService.cleanupStaleHost(settings.teamId)
+    const team = await firebaseService.getTeam(settings.teamId)
+    if (team && team.status === 'online' && team.currentHost === settings.username && Date.now() - team.lastHeartbeat > 120000) {
+      await firebaseService.updateTeamFields(settings.teamId, {
+        status: 'offline',
+        currentHost: '',
+        address: '',
+        lastHeartbeat: Date.now()
+      })
+      await logger.info('Orphaned local session cleaned up from previous launch.')
+    }
+  } catch (error: any) {
+    await logger.error(`Failed orphaned host cleanup: ${error.message || error}`)
+  }
+}
 
 function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -75,7 +148,8 @@ async function validateServerFolder(folderPath: string) {
   return result
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  await maybeCleanupOrphanedHost()
   createMainWindow()
   if (isDev) {
     app.on('activate', () => {
@@ -229,6 +303,33 @@ ipcMain.handle('rclone-sync-from-remote', async (_event, options: SyncOptions) =
   try {
     const output = await rcloneService.syncFromRemote(options)
     return { success: true, output }
+  } catch (error: any) {
+    return { success: false, error: error.message }
+  }
+})
+
+ipcMain.handle('check-port-availability', async (_event, port: number) => {
+  try {
+    const available = await isPortAvailable(port)
+    return { success: true, available }
+  } catch (error: any) {
+    return { success: false, error: error.message }
+  }
+})
+
+ipcMain.handle('metadata-read', async (_event, serverFolder: string) => {
+  try {
+    const metadata = await readLocalMetadataFile(serverFolder)
+    return { success: true, metadata }
+  } catch (error: any) {
+    return { success: false, error: error.message }
+  }
+})
+
+ipcMain.handle('metadata-write', async (_event, serverFolder: string, metadata: Partial<LocalMetadata>) => {
+  try {
+    const updated = await writeLocalMetadataFile(serverFolder, metadata)
+    return { success: true, metadata: updated }
   } catch (error: any) {
     return { success: false, error: error.message }
   }

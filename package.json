@@ -18,6 +18,16 @@
         "team-coordination",
         "gaming"
     ],
+    "scripts": {
+        "dev": "concurrently \"npm run dev:vite\" \"npm run dev:electron\"",
+        "dev:vite": "vite",
+        "dev:electron": "wait-on http://localhost:5173 && tsx electron/main.ts",
+        "build": "npm run build:vite && npm run build:electron",
+        "build:vite": "vite build",
+        "build:electron": "tsc electron/main.ts --outDir . && tsc electron/preload.ts --outDir .",
+        "package": "npm run build && electron-builder",
+        "lint": "eslint src --ext .ts,.tsx"
+    },
     "dependencies": {
         "electron-store": "^8.1.0",
         "firebase": "^10.12.0",

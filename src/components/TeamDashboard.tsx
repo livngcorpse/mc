@@ -27,7 +27,7 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
   const [tunnelError, setTunnelError] = useState('')
   const [commandInput, setCommandInput] = useState('')
   const [showSettings, setShowSettings] = useState(false)
-  const [toasts, setToasts] = useState<Array<{id: number, message: string, type: 'success' | 'error' | 'info'}>>([])
+  const [toasts, setToasts] = useState<Array<{ id: number, message: string, type: 'success' | 'error' | 'info' }>>([])
   const toastId = useRef(0)
   const [versionInfo, setVersionInfo] = useState<any>(null)
   const [changelog, setChangelog] = useState<string[]>([])
@@ -162,10 +162,24 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
       return
     }
     setSyncError('')
-    setSyncStatus('Syncing to remote...')
+    setSyncStatus('Creating backup before sync...')
     setLoadingStates(prev => ({ ...prev, syncingToRemote: true }))
 
     try {
+      // Create local backup first
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const backupResult = await window.electronAPI?.backupCreate({
+        sourcePath: serverFolder,
+        backupName: `pre-sync-${timestamp}`,
+        includeWorld: true,
+        includePlugins: true,
+        includeConfig: true
+      })
+      if (!backupResult?.success) {
+        throw new Error('Failed to create pre-sync backup')
+      }
+
+      setSyncStatus('Syncing to remote...')
       const result = await window.electronAPI?.rcloneSyncToRemote({
         remotePath: rcloneRemote,
         localPath: serverFolder,
@@ -177,6 +191,11 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
         addToast('Sync to remote completed', 'success')
         // Update metadata
         await firebaseService.updateLastSync(teamId)
+        const metaResult = await window.electronAPI?.metadataWrite(serverFolder, {
+          lastSyncedAt: new Date().toISOString(),
+          lastUploadBy: username,
+          version: MetadataService.getVersion()
+        })
         MetadataService.updateLastSync()
       } else {
         setSyncError(result?.error ?? 'Sync failed.')
@@ -200,6 +219,18 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
     setLoadingStates(prev => ({ ...prev, syncingFromRemote: true }))
 
     try {
+      // Check if local is outdated compared to Firebase lastUploadTime
+      const team = await firebaseService.getTeam(teamId)
+      const metadata = await window.electronAPI?.metadataRead(serverFolder)
+      if (metadata?.success && team?.lastUploadTime) {
+        const localTime = new Date(metadata.metadata?.lastSyncedAt || 0).getTime()
+        if (localTime >= team.lastUploadTime) {
+          addToast('Local version is already up to date', 'info')
+          setSyncStatus('Already up to date')
+          return
+        }
+      }
+
       const result = await window.electronAPI?.rcloneSyncFromRemote({
         remotePath: rcloneRemote,
         localPath: serverFolder,
@@ -209,6 +240,9 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
       if (result?.success) {
         setSyncStatus('Sync from remote completed successfully.')
         addToast('Sync from remote completed', 'success')
+        await window.electronAPI?.metadataWrite(serverFolder, {
+          lastSyncedAt: new Date().toISOString()
+        })
         MetadataService.updateLastSync()
         // Refresh version info
         const version = await firebaseService.compareVersions(teamId, MetadataService.getVersion())
@@ -243,13 +277,20 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
         addToast('Local version is outdated. Downloading latest...', 'info')
         await handleSyncFromRemote()
         // Update local version after sync
-        MetadataService.updateLastSync()
+        const metadata = await window.electronAPI?.metadataRead(serverFolder)
+        if (metadata?.success) {
+          MetadataService.updateLastSync()
+        }
         const newVersion = await firebaseService.compareVersions(teamId, MetadataService.getVersion())
         setVersionInfo(newVersion)
       }
 
-      // 3. Check port availability (simplified - assume port 25565)
-      // In a real implementation, you'd check if port is available
+      // 3. Check port availability
+      const portCheck = await window.electronAPI?.checkPortAvailability(25565)
+      if (!portCheck?.success || !portCheck?.available) {
+        addToast('Port 25565 is already in use. Please stop the other server.', 'error')
+        return
+      }
 
       // 4. Claim host
       const claimed = await firebaseService.claimHost(teamId, username)
@@ -342,6 +383,17 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
         addToast('Failed to start tunnel', 'error')
       } else {
         addToast('Tunnel started successfully', 'success')
+        // Poll for tunnel URL and update Firebase
+        setTimeout(async () => {
+          const status = await window.electronAPI?.tunnelGetStatus()
+          if (status?.url) {
+            try {
+              await firebaseService.updateTunnelAddress(teamId, status.url)
+            } catch (error) {
+              console.error('Failed to update tunnel address in Firebase:', error)
+            }
+          }
+        }, 2000)
       }
     } catch (error: any) {
       setTunnelError(error?.message ?? 'Failed to start tunnel.')
@@ -471,9 +523,10 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
           <button
             className="rounded-2xl bg-cyan-500 px-5 py-4 font-semibold text-white transition hover:bg-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={handleSyncToRemote}
-            disabled={!serverFolder || !rcloneRemote || loadingStates.syncingToRemote}
+            disabled={!serverFolder || !rcloneRemote || loadingStates.syncingToRemote || serverStatus?.running}
+            title={serverStatus?.running ? 'Stop server before uploading changes' : ''}
           >
-            {loadingStates.syncingToRemote ? 'Syncing...' : 'Sync to Remote (Upload)'}
+            {loadingStates.syncingToRemote ? 'Syncing...' : 'Sync to Remote (Upload Changes)'}
           </button>
           <button
             className="rounded-2xl bg-cyan-500 px-5 py-4 font-semibold text-white transition hover:bg-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -611,10 +664,9 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`rounded-2xl px-4 py-3 text-white shadow-lg ${
-              toast.type === 'success' ? 'bg-emerald-500' :
-              toast.type === 'error' ? 'bg-rose-500' : 'bg-blue-500'
-            }`}
+            className={`rounded-2xl px-4 py-3 text-white shadow-lg ${toast.type === 'success' ? 'bg-emerald-500' :
+                toast.type === 'error' ? 'bg-rose-500' : 'bg-blue-500'
+              }`}
           >
             {toast.message}
           </div>
@@ -695,11 +747,10 @@ const TeamDashboard = ({ firebaseConfig, teamId, username, inviteCode }: TeamDas
               ) : (
                 appLogs.map((log, index) => (
                   <div key={index} className="mb-2 whitespace-pre-wrap">
-                    <span className={`font-semibold ${
-                      log.level === 'error' ? 'text-red-400' :
-                      log.level === 'warn' ? 'text-yellow-400' :
-                      log.level === 'info' ? 'text-blue-400' : 'text-slate-400'
-                    }`}>
+                    <span className={`font-semibold ${log.level === 'error' ? 'text-red-400' :
+                        log.level === 'warn' ? 'text-yellow-400' :
+                          log.level === 'info' ? 'text-blue-400' : 'text-slate-400'
+                      }`}>
                       [{new Date(log.timestamp).toLocaleString()}] {log.level.toUpperCase()}:
                     </span>{' '}
                     {log.message}

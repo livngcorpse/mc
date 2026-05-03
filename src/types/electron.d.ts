@@ -98,6 +98,9 @@ export interface IElectronAPI {
   backupRestore: (backupName: string, targetPath: string) => Promise<{ success: boolean; error?: string }>
   backupList: () => Promise<string[]>
   backupDelete: (backupName: string) => Promise<{ success: boolean; error?: string }>
+  checkPortAvailability: (port: number) => Promise<{ success: boolean; available?: boolean; error?: string }>
+  metadataRead: (serverFolder: string) => Promise<{ success: boolean; metadata?: any; error?: string }>
+  metadataWrite: (serverFolder: string, metadata: any) => Promise<{ success: boolean; metadata?: any; error?: string }>
 }
 
 declare global {

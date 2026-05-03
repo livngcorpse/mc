@@ -61,9 +61,10 @@ export class PlayitService extends EventEmitter {
       console.log('Playit output:', output)
 
       // Look for tunnel URL in output
-      const urlMatch = output.match(/https:\/\/[^\s]+/)
+      const urlMatch = output.match(/(?:https?:\/\/)?([a-z0-9-]+\.joinmc\.link(?::\d+)?)/i)
       if (urlMatch && !urlFound) {
-        this.tunnelUrl = urlMatch[0]
+        const parsed = urlMatch[0].replace(/^https?:\/\//i, '')
+        this.tunnelUrl = parsed
         urlFound = true
         this.emit('tunnel-ready', this.tunnelUrl)
       }
